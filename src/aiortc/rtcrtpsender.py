@@ -511,10 +511,20 @@ class RTCRtpSender:
                     sequence_number=self.__rtx_sequence_number,
                     ssrc=self._rtx_ssrc,
                 )
+
+            # Negotiating RTX or header extensions can make a cached packet
+            # too large to retransmit (RFC 8834 section 6.1).
+            packet_bytes = packet.serialize(self.__rtp_header_extensions_map)
+            if (
+                self.__kind == "video"
+                and len(packet_bytes) > self.transport._max_rtp_length
+            ):
+                return
+
+            if rtx_payload_type is not None:
                 self.__rtx_sequence_number = uint16_add(self.__rtx_sequence_number, 1)
 
             self.__log_debug("> %s", packet)
-            packet_bytes = packet.serialize(self.__rtp_header_extensions_map)
             await self.transport._send_rtp(packet_bytes)
             self.__rtx_budget -= 1
 

@@ -1350,6 +1350,14 @@ class RTCRtpSenderTest(TestCase):
             await sender.send(
                 RTCRtpSendParameters(codecs=[VP8_CODEC, VP8_RTX_CODEC], muxId="0")
             )
+
+            # Only the smaller packet from the previous frame still fits.
+            await sender._retransmit(RtpPacket.parse(frame[0]).sequence_number)
+            self.assertTrue(datagrams.empty())
+            await sender._retransmit(RtpPacket.parse(frame[-1]).sequence_number)
+            first_rtx = datagrams.get_nowait()
+            self.assertEqual(len(first_rtx), len(frame[-1]) + 2)
+
             track.queue_packet(MAX_DATAGRAM_LENGTH)
             frame = await receive_frame(datagrams)
             self.assertEqual(len(frame[0]), MAX_DATAGRAM_LENGTH - 2)
@@ -1362,6 +1370,18 @@ class RTCRtpSenderTest(TestCase):
                     muxId="0",
                 )
             )
+
+            # The new extensions also apply to packets in the history.
+            await sender._retransmit(RtpPacket.parse(frame[0]).sequence_number)
+            self.assertTrue(datagrams.empty())
+            await sender._retransmit(RtpPacket.parse(frame[-1]).sequence_number)
+            second_rtx = datagrams.get_nowait()
+            self.assertEqual(len(second_rtx), len(frame[-1]) + 12 + 2)
+            self.assertEqual(
+                RtpPacket.parse(second_rtx).sequence_number,
+                uint16_add(RtpPacket.parse(first_rtx).sequence_number, 1),
+            )
+
             track.queue_packet(MAX_DATAGRAM_LENGTH)
             frame = await receive_frame(datagrams)
             self.assertEqual(len(frame[0]), MAX_DATAGRAM_LENGTH - 2)
